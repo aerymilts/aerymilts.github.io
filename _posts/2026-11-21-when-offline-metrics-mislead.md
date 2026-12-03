@@ -1,5 +1,5 @@
 ---
-title: "When Offline Metrics Mislead: Auditing Covariate Shift, Data Leakage, and Broken Feedback Loops in Operational ML"
+title: "When Offline Metrics Mislead"
 layout: post
 date: 2026-11-21 14:00
 tag:
@@ -10,17 +10,17 @@ tag:
 category: blog
 author: kennethho
 hidden: false
-description: "Two operational ML case studies on auditing geographic covariate shift, cross-pipeline data leakage, inference latency cliffs, and closed-world evaluation mirages."
+description: "Two operational ML case studies on auditing geographic covariate shift, cross-pipeline data leakage, inference latency cliffs, and misleading closed-world evaluations."
 ---
 
-In high-consequence machine learning, the most dangerous failure mode is not a model with low accuracy. It is a model with high offline accuracy that silently breaks in deployment.
+For machine learning models in production, the most dangerous failure mode is not a model with low accuracy. It is a model with high offline accuracy that silently breaks in deployment.
 
-Over the past year leading applied ML research and production-readiness audits in high-assurance operational environments, I repeatedly saw offline benchmarks fail for two distinct reasons:
+Over the past year leading applied ML and auditing in high assurance operational environments, I repeatedly saw offline benchmarks fail for two distinct reasons:
 
 1. **Pipeline and distribution failures**, where cross-pipeline data leakage, geographic covariate shift, and naive inference scaling mask how a model behaves on real-world inputs.
-2. **Taxonomy and feedback-loop failures**, where closed-world evaluation schemas and offline human-in-the-loop workflows produce flattering F1 scores on paper while generating near-total rejection in live operations.
+2. **Taxonomy and feedback-loop failures**, where closed-world evaluation schemas and offline human-in-the-loop workflows produce flattering F1 scores on paper while generating near total rejection in live operations.
 
-Below are two anonymised case studies: **Aerial Terrain Segmentation** (where I directed the research roadmap) and **Airspace Object Classification** (where I served in a technical advisory and production-readiness audit capacity). Together, they illustrate how these failures surface, how we measured them, and the evaluation hygiene rules we instituted in response.
+Below are two anonymised case studies: **Aerial Terrain Segmentation** (where I directed the research roadmap) and **Airspace Object Classification** (where I served in a technical advisory and production readiness audit capacity). Together, they illustrate how these failures surface, how we measured them, and the evaluation hygiene rules we instituted in response.
 
 ---
 
@@ -28,16 +28,16 @@ Below are two anonymised case studies: **Aerial Terrain Segmentation** (where I 
 
 ### The Problem: Urban Bias and Covariate Shift
 
-This system automates terrain analysis from high-resolution aerial and satellite imagery across four land-cover classes (*Classes A, B, C, and D*). After pivoting away from an early monolithic multi-class prototype, our initial urban-biased 4× single-class baseline (`Baseline v1`) still degraded severely in rural and forested terrain: a classic geographic covariate shift problem.
+This system automates terrain analysis from high resolution aerial and satellite imagery across four land cover classes (*Classes A, B, C, and D*). Building on the team's earlier shift away from a monolithic multiclass prototype, our initial urban biased 4× single class baseline (`Baseline v1`) still degraded severely in rural and forested terrain: a classic geographic covariate shift problem.
 
-To address this, I led a team of 2 to 3 data scientists in retraining terrain-specialised single-class segmentation ensembles. We evaluated several segmentation backbones, including `SegFormer` and `DeepLabV3+` as comparative baselines alongside `YOLO11-seg` and `YOLO26-seg`, and standardised the production ensemble on single-class `YOLO-seg` models after heavier architectures such as `DeepLabV3+` hit memory limits on constrained hardware. Across training iterations, we paired multi-source public datasets (`OpenEarthMap`, `LoveDA`, and `LandCover.ai`) with orientation-invariant augmentations (`flipud=0.5`, rotation), classification-loss tuning, and self-labelled hard-negative background imagery to suppress urban false positives.
+To address this, I led a team of 2 to 3 data scientists in retraining terrain-specialised single-class segmentation ensembles. We evaluated several segmentation backbones, including `SegFormer` and `DeepLabV3+` as comparative baselines alongside `YOLO11-seg` and `YOLO26-seg`, and standardised the production ensemble on single-class `YOLO-seg` models after heavier architectures such as `DeepLabV3+` hit memory limits on constrained hardware. Across training iterations, we paired multisource public datasets (`OpenEarthMap`, `LoveDA`, and `LandCover.ai`) with orientation invariant augmentations (`flipud=0.5`, rotation), classification loss tuning, and self-labelled hard negative background imagery to suppress urban false positives.
 
 ### The Evaluation Trap: Micro-Averaging and Cross-Pipeline Leakage
 
 When benchmarking the new specialised models against `Baseline v1`, two measurement traps surfaced immediately:
 
 * **Macro vs. Micro Volatility:** Because individual terrain classes are sparse or completely absent in many aerial tiles, macro-averaging across images was heavily skewed by empty tiles. We standardised on **pixel-level micro-averaged IoU, Precision, Recall, and F1** across a 30% holdout spanning `LandCover.ai` (0.25–0.50 m/px), `LoveDA` (rural/urban, 0.30–0.60 m/px), and `OpenEarthMap` (global generalisation proxy, 0.25–0.50 m/px).
-* **Silent Cross-Pipeline Leakage:** During our quantitative audit, we caught a critical caveat. Because earlier training iterations and the holdout split had been constructed by slightly different data pipelines, portions of the test split could overlap with training tiles whenever a model had trained on that source dataset, inflating raw scores. Rather than reporting unverified gains as clean generalisation, we explicitly flagged potentially leaked cells in our benchmark reports (`†` below) and instituted a **uniform, stratified holdout pipeline** to eliminate cross-pipeline leakage going forward.
+* **Silent Cross-Pipeline Leakage:** During our quantitative audit, we caught a critical issue. Because earlier training iterations and the holdout split had been constructed by slightly different data pipelines, portions of the test split could overlap with training tiles whenever a model had trained on that source dataset, inflating raw scores. Rather than reporting these inflated gains as clean generalisation, we explicitly flagged potentially leaked cells in our benchmark reports (`†` below) and instituted a **uniform, stratified holdout pipeline** to eliminate cross-pipeline leakage moving forward.
 
 ### Quantitative Benchmark Results (Public Aerial Datasets)
 
@@ -55,9 +55,9 @@ When benchmarking the new specialised models against `Baseline v1`, two measurem
 
 ### The Systems Reality: Tiled Inference vs. Latency
 
-Even after improving tile-level F1, deploying onto real operational areas (`1.44` to `4.0 sq km` high-resolution rasters) exposed a second gap: passing full-scene imagery into fixed-resolution segmentation heads caused severe small-object degradation on large scenes.
+Even after improving tile-level F1, deploying onto real operational areas (`1.44` to `4.0 sq km` high resolution rasters) exposed a second gap: passing full scene imagery into fixed resolution segmentation heads caused severe small object degradation on large scenes.
 
-We ran a controlled local end-to-end runtime ablation across six representative high-resolution test scenes comparing slicing, edge padding, and **overlapping alpha-blending** (to eliminate tile-seam artefacts):
+We ran a controlled local end-to-end runtime ablation study across six representative high resolution test scenes, where we progressively layered slicing, edge padding, and **overlapping alpha blending** (to eliminate tile seam artefacts):
 
 | Test Stage | Slicing | Padding | Alpha Blend (Overlap) | Avg. Local Runtime (s) | Delta vs. Baseline | Mask Quality Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -72,7 +72,7 @@ We ran a controlled local end-to-end runtime ablation across six representative 
   <figcaption>Figure 1: Average local end-to-end runtime across six high-resolution scenes (1.44–4.0 sq km) as slicing, edge padding, and overlapping alpha-blending are added.</figcaption>
 </figure>
 
-Improving mask continuity via overlapping alpha-blending multiplied inference latency by **13.5×** (`10.13s → 136.70s`). That empirical finding forced an engineering pivot before production: we introduced **ONNX Runtime serving** (with graph optimisations and bounded session memory/threading controls) and **in-place array memory optimisation** during mask post-processing and multi-class winner resolution so the serving layer could absorb tiled inference without exceeding compute or memory budgets.
+Improving mask continuity via overlapping alpha blending multiplied inference latency by **13.5×** (`10.13s → 136.70s`). Rather than shipping that 136 second latency cliff, we compromised in production by deploying Test 2 (`slice + pad`, zero overlap, `48.57s`) as the default while keeping overlapping Hann-window alpha blending behind a feature flag. This ran on top of our existing **ONNX Runtime serving** controls (graph optimisations and bounded session memory/threading), followed subsequently by **in place array memory optimisation** during mask postprocessing and deterministic category-priority multiclass winner resolution to keep compute and memory usage bounded.
 
 ---
 
@@ -80,15 +80,16 @@ Improving mask continuity via overlapping alpha-blending multiplied inference la
 
 If the aerial segmentation study illustrates how data pipelines and inference geometry distort offline benchmarks, our second case (an **airspace object classification** POC covering classes *X, Y, and Z*) illustrates a far subtler failure: **evaluation framing and broken human-in-the-loop feedback**.
 
-On this project, I operated in an advisory and production-readiness audit capacity alongside the project's data scientist (who owned the model training, trial log extraction, and confusion-matrix analysis).
+On this project, I operated in an advisory and production readiness audit capacity alongside the project's data scientist (who owned the model training, trial log extraction, and confusion matrix analysis).
 
-### The Benchmark Mirage
+### Why Early Trials Looked Healthy
 
-Representative early operational trials looked deceptively healthy on paper: operators accepted **87%–94%** of model predictions on interacted tracks. Yet a deeper audit of the trial logs and training repository uncovered three compounding flaws:
+Representative early operational trials looked deceptively healthy on paper: operators accepted **87%–94%** of model predictions on interacted tracks. Yet a deeper audit of the trial logs and training repository uncovered four compounding flaws:
 
-1. **Temporal Split Leakage in Training:** Auditing the original CatBoost training codebase revealed **non-chronological shuffle splitting** across radar track segments. This violated time-independence by allowing temporally adjacent points from the same flight track to appear in both train and validation splits. I recommended shifting to grouped track splits with `TimeSeriesSplit`.
-2. **Closed-World Taxonomy Blindness:** Those headline 87%–94% acceptance numbers were computed over only **1.4%–3.9%** of total tracks in those sessions. Across all early trials combined, operators interacted with only **2.97%** of **30,686** observed tracks (with another early trial dropping to **39.1%** acceptance). Worse, unmodelled **Out-of-Taxonomy (OOT)** background traffic was silently absorbed into `Class Y`, while `Class X` and `Class Z` predictions suffered **96%–100% rejection**.
-3. **UI Change Exposed Reality:** When the interface was updated to allow explicit operator corrections, overall rejection spiked to **~94% (305 of 323 interacted tracks)**, driven by operators manually relabelling predictions into two unmodelled **Out-of-Taxonomy (OOT)** background categories (`297` OOT corrections in total: `276` in OOT Subtype 1 and `21` in OOT Subtype 2). Critically, these actionable labels were being captured **offline outside the model's training loop**.
+1. **Temporal Split Leakage in Training:** Reviewing the original CatBoost training codebase revealed **non-chronological shuffle splitting** across radar track segments. This violated time independence by allowing temporally adjacent points from the same flight track to appear in both train and validation splits. I recommended shifting to grouped track splits with `TimeSeriesSplit`.
+2. **Closed-World Taxonomy Errors:** Because the legacy taxonomy lacked an "unknown" category, **out-of-taxonomy (OOT)** background traffic was collapsed into `Class Y` in the label schema and went largely unreviewed. Meanwhile, the model frequently misclassified OOT traffic as `Class X` or `Class Z`, and on the rare occasions operators reviewed those alerts in the representative early trials, they rejected **96%–100%** of the predictions.
+3. **Distorted Feedback Telemetry:** The reported **87%–94%** acceptance rate is skewed by operator workflow, as operators only interacted with **2.97%** of **30,686** total tracks across all seven trials combined (**1.4%–3.9%** in the headline early sessions). Operators routinely ignore unimportant false positives, leaving them logged as "uninteracted" rather than accepted/rejected, while recording true corrections **offline outside the software**. Because these offline observations never enter the feedback loop, the system's internal acceptance metrics heavily overstate real-world accuracy (and even internal acceptance dropped to **39.1%** in another early trial).
+4. **UI Change Exposed Reality:** When the interface was updated to allow explicit operator corrections and operators were briefed on this new workflow, overall rejection spiked to **~94% (305 of 323 interacted tracks)**, driven by operators manually relabelling predictions into two unmodelled **Out-of-Taxonomy (OOT)** background categories (`297` OOT corrections in total: `276` in OOT Subtype 1 and `21` in OOT Subtype 2).
 
 ### How the Same Model Scores 0.80 or 0.02 F1
 
@@ -113,15 +114,15 @@ Mechanically, the gap across these three framings comes down to how rejected OOT
 
 ### The Go/No-Go Audit Decision
 
-During the pre-deployment review, I red-teamed the adjusted evaluation framings (which asymmetrically dropped **~29k to ~85.1k rows** across Options 2b and 3b to reconcile legacy labels). While those numbers validated the old collapsed taxonomy, they provided zero evidence that the model could reliably separate in-taxonomy classes from out-of-taxonomy background traffic in live airspace.
+During the pre-deployment review, I red teamed the adjusted evaluation framings (such as Option 3b, which asymmetrically dropped **~85.1k false positive rows** across the seven trials to reconcile legacy labels). While those numbers validated the old collapsed taxonomy, they provided zero evidence that the model could reliably separate in-taxonomy classes from out-of-taxonomy background traffic in live airspace.
 
-That audit contributed directly to a leadership **no-go decision** against presenting inflated metrics or pushing to premature deployment. When subsequent retraining naively added OOT background tracks to the dataset and collapsed into majority-class OOT predictions, I diagnosed the failure as imbalance laziness vs. feature insufficiency and recommended pivoting to a **two-stage cascaded architecture** (a dedicated In-Taxonomy vs. Out-of-Taxonomy filter upstream of sub-classification) paired with operator UX journey mapping and kinematic-invariant track signatures / Multi-Hypothesis Tracking (MHT) for fragmented track alignment.
+That audit later contributed to a leadership **no-go decision** against presenting inflated metrics or pushing to premature deployment. When subsequent retraining naively added OOT background tracks to the dataset and collapsed into majority-class OOT predictions, I diagnosed the failure as imbalance laziness vs. feature insufficiency and recommended pivoting to a **two-stage cascaded architecture** (a dedicated In-Taxonomy vs. Out-of-Taxonomy filter upstream of sub-classification) paired with operator UX journey mapping and kinematic-invariant track signatures / Multi-Hypothesis Tracking (MHT) for fragmented track alignment.
 
 ---
 
-## Four Evaluation Hygiene Rules for High-Stakes ML
+## Four Evaluation Hygiene Rules for ML Projects
 
 1. **Audit the Split Before the Score:** Cross-pipeline tile overlap (Case Study 1) and non-chronological track shuffling (Case Study 2) both manufacture artificial confidence. Treat evaluation-set construction as a first-class engineering artefact with strict provenance.
 2. **Never Average Away Operational Asymmetry:** Always report micro-averaged and per-class precision/recall alongside the exact denominator (`n` evaluated vs. `n` total, and row-level vs. entity-level granularity).
-3. **Measure the Full Inference Loop, Not Just the Model Head:** A model that passes offline tile benchmarks but takes 136 seconds per scene, or relies on operator corrections that never re-enter the training loop, is not production-ready.
+3. **Map the Operator User Journey Before Trusting Internal Telemetry:** Understanding how operators actually use the system, and where they record corrections outside the software, exposes broken data collection loops before misleading telemetry hardens into retraining or deployment decisions.
 4. **Reward Evidence-Based "No-Go" Decisions:** The highest-leverage intervention in applied ML is often proving *why a system should not ship yet* before a misleading benchmark hardens into an operational liability.
