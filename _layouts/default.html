@@ -20,6 +20,8 @@ layout: compress
     <link rel="canonical" href="{{ site.url }}{{ page.url | replace:'index.html','' }}">
     <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="{{ site.url }}{{ "/feed.xml" }}" />
 
+    <script>(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();</script>
+
     <style>
     {% capture scss_sheet %}{% include style.scss %}{% endcapture %}
     {{ scss_sheet | scssify }}
@@ -44,6 +46,8 @@ layout: compress
     </div>
 
     {% include icons.html %}
+
+    <script>(function(){var btn=document.getElementById('theme-toggle');if(!btn){return;}var root=document.documentElement;var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;function isDark(){var d=root.getAttribute('data-theme');if(d==='dark'){return true;}if(d==='light'){return false;}return mq?mq.matches:false;}function syncBtn(){var dark=isDark();var label=dark?'Switch to light mode':'Switch to dark mode';btn.setAttribute('aria-pressed',dark?'true':'false');btn.setAttribute('aria-label',label);btn.setAttribute('title',label);}btn.addEventListener('click',function(){var next=isDark()?'light':'dark';root.setAttribute('data-theme',next);try{localStorage.setItem('theme',next);}catch(e){}syncBtn();});if(mq){var onChange=function(){try{if(!localStorage.getItem('theme')){syncBtn();}}catch(e){syncBtn();}};if(mq.addEventListener){mq.addEventListener('change',onChange);}else if(mq.addListener){mq.addListener(onChange);}}syncBtn();})();</script>
 
 </body>
 </html>

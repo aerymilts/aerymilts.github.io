@@ -1,0 +1,72 @@
+html
+  color-scheme: light
+  --bg: #ffffff
+  --surface: #fafafa
+  --code-bg: #ffffff
+  --alpha: #666666
+  --beta: #222222
+  --strong: #000000
+  --gama: #aaaaaa
+  --delta: #4b0082
+  --epsilon: #ededed
+  --border-subtle: #eeeeee
+  --table-head-border: #d4d4d8
+  --tooltip-bg: #222222
+  --tooltip-text: #ffffff
+  --spoiler-bg: #fafae0
+  --evidence-bg: rgba(39, 243, 106, 0.15)
+  --selfie-shadow: rgba(0, 0, 0, 0.18)
+  --selfie-shadow-soft: rgba(0, 0, 0, 0.15)
+
+@mixin dark-tokens
+  color-scheme: dark
+  --bg: #111317
+  --surface: #1a1d24
+  --code-bg: #1a1d24
+  --alpha: #c9cfd8
+  --beta: #e5e7eb
+  --strong: #f3f4f6
+  --gama: #94a3b8
+  --delta: #a78bfa
+  --epsilon: #2a2f3a
+  --border-subtle: #262b35
+  --table-head-border: #3a4150
+  --tooltip-bg: #e5e7eb
+  --tooltip-text: #111317
+  --spoiler-bg: #2e2c1e
+  --evidence-bg: rgba(74, 222, 128, 0.16)
+  --selfie-shadow: rgba(0, 0, 0, 0.45)
+  --selfie-shadow-soft: rgba(0, 0, 0, 0.35)
+
+html[data-theme="dark"]
+  @include dark-tokens
+
+  .post-figure img
+    filter: brightness(0.92) contrast(1.02)
+    border-color: var(--epsilon)
+
+  .theme-toggle
+    .icon-sun
+      display: inline-block
+    .icon-moon
+      display: none
+
+@media (prefers-color-scheme: dark)
+  html:not([data-theme="light"])
+    @include dark-tokens
+
+    .post-figure img
+      filter: brightness(0.92) contrast(1.02)
+      border-color: var(--epsilon)
+
+    .theme-toggle
+      .icon-sun
+        display: inline-block
+      .icon-moon
+        display: none
+
+.theme-toggle
+  .icon-sun
+    display: none
+  .icon-moon
+    display: inline-block
