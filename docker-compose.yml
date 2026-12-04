@@ -1,21 +1,31 @@
-version: "3"
 services:
   build:
     stdin_open: true
     tty: true
     image: jekyll/jekyll:${JEKYLL_VERSION}
+    platform: linux/amd64
     container_name: j_build
+    environment:
+      - PAGES_REPO_NWO=aerymilts/aerymilts.github.io
     volumes:
       - ./:/srv/jekyll
-      - ./vendor/bundle:/usr/local/bundle
-    command: jekyll build
+      - bundle_cache:/usr/local/bundle
+    command: bash -lc "(bundle check || bundle install) && bundle exec jekyll build"
   serve:
     stdin_open: true
     tty: true
     ports:
-      - 4000:4000
+      - "4000:4000"
     image: jekyll/jekyll:${JEKYLL_VERSION}
+    platform: linux/amd64
     container_name: j_serve
+    environment:
+      - JEKYLL_ENV=stage
+      - PAGES_REPO_NWO=aerymilts/aerymilts.github.io
     volumes:
       - ./:/srv/jekyll
-    command: jekyll serve --force_polling --config _config.yml,_config-dev.yml
+      - bundle_cache:/usr/local/bundle
+    command: bash -lc "(bundle check || bundle install) && bundle exec jekyll serve --host 0.0.0.0 --force_polling --config _config.yml,_config-dev.yml"
+
+volumes:
+  bundle_cache:
